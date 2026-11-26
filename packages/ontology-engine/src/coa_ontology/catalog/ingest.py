@@ -426,15 +426,13 @@ def _class_datasource_map_from_r2rml(r2rml_content: bytes | str | None) -> dict[
     for tmap in rg.subjects(RDF.type, rr.TriplesMap):
         ds_id = str(rg.value(tmap, scl.datasourceId) or "")
         for subj_map in rg.objects(tmap, rr.subjectMap):
-            cls_uri = rg.value(subj_map, rr["class"])
-            if cls_uri is None:
-                continue
-            key = str(cls_uri)
-            # Membership (key present) == mapped, independent of the ds-id, so a
-            if key not in mapping:
-                mapping[key] = ds_id  # first sighting (may be "")
-            elif ds_id:
-                mapping[key] = ds_id  # later non-empty id wins; id-less is ignored
+            for cls_uri in rg.objects(subj_map, rr["class"]):
+                key = str(cls_uri)
+                # Membership (key present) == mapped, independent of the ds-id, so a
+                if key not in mapping:
+                    mapping[key] = ds_id  # first sighting (may be "")
+                elif ds_id:
+                    mapping[key] = ds_id  # later non-empty id wins; id-less is ignored
     return mapping
 
 

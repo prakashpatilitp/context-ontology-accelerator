@@ -222,6 +222,21 @@ class TestClassDatasourceMapFromR2rml:
         # Garbage must not raise — a class with no derivable mapping is unmapped.
         assert _class_datasource_map_from_r2rml("this is not turtle {{{") == {}
 
+    def test_every_rr_class_of_a_subject_map_is_mapped(self):
+        """A subject map with several rr:class values maps every one of them (#405)."""
+        from coa_ontology.catalog.ingest import _class_datasource_map_from_r2rml
+
+        g = Graph()
+        tmap = URIRef("http://example.org/r2rml#AssetsMap")
+        subj = URIRef("http://example.org/r2rml#AssetsSubject")
+        g.add((tmap, RDF.type, RR.TriplesMap))
+        g.add((tmap, SCL.datasourceId, Literal("demo")))
+        g.add((tmap, RR.subjectMap, subj))
+        g.add((subj, RR["class"], EX.A))
+        g.add((subj, RR["class"], EX.B))
+        r2rml = g.serialize(format="turtle")
+        assert _class_datasource_map_from_r2rml(r2rml) == {str(EX.A): "demo", str(EX.B): "demo"}
+
     def test_last_writer_wins_for_multi_mapped_class(self):
         from coa_ontology.catalog.ingest import _class_datasource_map_from_r2rml
 
