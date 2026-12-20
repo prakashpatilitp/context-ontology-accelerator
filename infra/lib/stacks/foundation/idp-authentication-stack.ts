@@ -237,6 +237,11 @@ export class IdpAuthenticationStack extends SCLStack {
         requireDigits: true,
         requireSymbols: true,
       },
+      // Native (password) users must also present a TOTP code. SMS is left
+      // off: it needs an SNS role and is the weaker factor. Users signing in
+      // through a federated IdP are not prompted by Cognito.
+      mfa: cognito.Mfa.REQUIRED,
+      mfaSecondFactor: { sms: false, otp: true },
       featurePlan: cognito.FeaturePlan.ESSENTIALS,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
       customAttributes: props?.cognitoCustomAttributes,
