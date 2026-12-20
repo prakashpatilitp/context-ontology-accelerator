@@ -2,7 +2,11 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Health check for a COA namespace — verifies all dependencies are ready."""
+"""Health check for a COA namespace — verifies all dependencies are ready.
+
+The user pool requires MFA: set SCL_OTP to an authenticator-app code, or enter
+it at the prompt.
+"""
 
 import json
 import os
@@ -12,6 +16,7 @@ import urllib.request
 import uuid
 
 import boto3
+from cognito_auth import get_id_token
 
 region = os.environ.get("AWS_REGION", "us-east-1")
 prefix = os.environ.get("SCL_PREFIX", "coa")
@@ -24,6 +29,18 @@ if not namespace:
 
 ssm = boto3.client("ssm", region_name=region)
 results = []
+_token = {}
+
+
+def id_token():
+    # One sign-in per run: a TOTP code is accepted only once.
+    if "id" not in _token:
+        sm = boto3.client("secretsmanager", region_name=region)
+        secret = json.loads(sm.get_secret_value(SecretId=f"{prefix}-dev-integ-test-user")["SecretString"])
+        client_id = ssm.get_parameter(Name=f"/{prefix}/userpool-client-id")["Parameter"]["Value"]
+        cognito = boto3.client("cognito-idp", region_name=region)
+        _token["id"] = get_id_token(cognito, client_id, secret["username"], secret["password"])
+    return _token["id"]
 
 
 def check(name, fn):
@@ -36,15 +53,7 @@ def check(name, fn):
 
 # ── 1. Auth ──
 def check_auth():
-    sm = boto3.client("secretsmanager", region_name=region)
-    secret = json.loads(sm.get_secret_value(SecretId=f"{prefix}-dev-integ-test-user")["SecretString"])
-    client_id = ssm.get_parameter(Name=f"/{prefix}/userpool-client-id")["Parameter"]["Value"]
-    cognito = boto3.client("cognito-idp", region_name=region)
-    cognito.initiate_auth(
-        AuthFlow="USER_PASSWORD_AUTH",
-        AuthParameters={"USERNAME": secret["username"], "PASSWORD": secret["password"]},
-        ClientId=client_id,
-    )
+    id_token()
     return "Cognito token obtained successfully"
 
 
@@ -54,16 +63,7 @@ check("auth", check_auth)
 # ── 2. Runtime ──
 def check_runtime():
     runtime_arn = ssm.get_parameter(Name=f"/{prefix}/serve/runtime-arn")["Parameter"]["Value"]
-    sm = boto3.client("secretsmanager", region_name=region)
-    secret = json.loads(sm.get_secret_value(SecretId=f"{prefix}-dev-integ-test-user")["SecretString"])
-    client_id = ssm.get_parameter(Name=f"/{prefix}/userpool-client-id")["Parameter"]["Value"]
-    cognito = boto3.client("cognito-idp", region_name=region)
-    auth = cognito.initiate_auth(
-        AuthFlow="USER_PASSWORD_AUTH",
-        AuthParameters={"USERNAME": secret["username"], "PASSWORD": secret["password"]},
-        ClientId=client_id,
-    )
-    token = auth["AuthenticationResult"]["IdToken"]
+    token = id_token()
     encoded_arn = urllib.parse.quote(runtime_arn, safe="")
     url = f"https://bedrock-agentcore.{region}.amazonaws.com/runtimes/{encoded_arn}/invocations?qualifier=DEFAULT"
     payload = json.dumps(
