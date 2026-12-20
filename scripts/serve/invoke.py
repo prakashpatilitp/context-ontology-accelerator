@@ -7,12 +7,14 @@
 Usage:
     ./invoke.py '{"query":"...","namespace":"..."}'
     ./invoke.py --user admin@example.com --password 'P@ss' '{"query":"..."}'
+    ./invoke.py --otp 123456 '{"query":"..."}'
 
 Environment:
     AWS_REGION      (default: us-east-1)
     SCL_PREFIX      (default: coa)
     SCL_USERNAME    Cognito username (default: from Secrets Manager)
     SCL_PASSWORD    Cognito password (default: from Secrets Manager)
+    SCL_OTP         Authenticator-app code (default: prompt on a terminal)
 """
 
 import argparse
@@ -24,6 +26,7 @@ import urllib.request
 import uuid
 
 import boto3
+from cognito_auth import get_id_token
 
 region = os.environ.get("AWS_REGION", "us-east-1")
 prefix = os.environ.get("SCL_PREFIX", "coa")
@@ -69,6 +72,7 @@ def main():
     parser.add_argument("payload", help="JSON payload to send")
     parser.add_argument("--user", default=os.environ.get("SCL_USERNAME", ""), help="Cognito username")
     parser.add_argument("--password", default=os.environ.get("SCL_PASSWORD", ""), help="Cognito password")
+    parser.add_argument("--otp", default="", help="Authenticator-app code (or SCL_OTP)")
     parser.add_argument("--region", default=region, help="AWS region")
     args = parser.parse_args()
 
@@ -100,12 +104,7 @@ def main():
     try:
         client_id = ssm.get_parameter(Name=f"/{prefix}/userpool-client-id")["Parameter"]["Value"]
         cognito = boto3.client("cognito-idp", region_name=rgn)
-        auth = cognito.initiate_auth(
-            AuthFlow="USER_PASSWORD_AUTH",
-            AuthParameters={"USERNAME": username, "PASSWORD": password},
-            ClientId=client_id,
-        )
-        token = auth["AuthenticationResult"]["IdToken"]
+        token = get_id_token(cognito, client_id, username, password, otp=args.otp)
     except Exception as e:
         print(json.dumps({"error": f"Authentication failed: {e}"}))
         sys.exit(1)
