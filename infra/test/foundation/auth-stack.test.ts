@@ -133,6 +133,17 @@ describe("IdpAuthenticationStack (Cognito)", () => {
     });
   });
 
+  test("requires TOTP MFA and does not offer SMS", () => {
+    template.hasResourceProperties("AWS::Cognito::UserPool", {
+      MfaConfiguration: "ON",
+      EnabledMfas: ["SOFTWARE_TOKEN_MFA"],
+    });
+    const [pool] = Object.values(
+      template.findResources("AWS::Cognito::UserPool"),
+    );
+    expect(pool.Properties.SmsConfiguration).toBeUndefined();
+  });
+
   test("keeps the sign-in settings that would replace an existing pool", () => {
     // UsernameAttributes cannot change on a live pool; the hardening above
     // must be an in-place update that keeps every existing user.
